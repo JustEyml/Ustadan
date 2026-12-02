@@ -4,7 +4,9 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    buildCommand: pip install -r requirements.txt
+    buildCommand: >-
+      if [ ! -d app ]; then mkdir -p app static && mv *.py app/ && mv *.html *.css *.js static/; fi
+      && pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /
     envVars:
@@ -16,3 +18,4 @@ services:
         sync: false
       - key: SUPERVISOR_PHONE
         sync: false
+ 
