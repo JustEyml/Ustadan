@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UstaBilik · Usta paneli</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+</head>
+<body>
+<header class="top">
+  <div class="logo">Usta<span>Bilik</span></div>
+  <div class="tag" id="modeTag">...</div>
+  <select id="picker"><option value="">Yeni təlimat</option></select>
+  <input id="masterName" class="who" placeholder="Ustanın adı" title="Xallar bu ada yazılır">
+  <a class="toplink" href="/team" id="teamLink">🏆 Reytinq</a>
+  <a class="toplink" href="/kb">📚 Bilik bazası</a>
+  <a class="toplink" href="/supervisor" id="supLink">🧑‍💼 Supervayzer <span class="badge hidden" id="supBadge"></span></a>
+  <button class="toplink resetBtn" id="resetBtn" title="Demonu ilkin vəziyyətə qaytarır">🔄 Sıfırla</button>
+</header>
+<div class="modalBg hidden" id="resetModal">
+  <div class="modal">
+    <h2 style="margin-top:0">Hər şeyi sıfırlamaq?</h2>
+    <p>Bütün təlimatlar, ustaya suallar, fotolar, operator testləri və real fəaliyyət xalları <b>silinəcək</b>. Sistem ilkin vəziyyətə qayıdacaq. Bu əməliyyatı geri qaytarmaq olmur.</p>
+    <p class="muted">Nümunə təlimatlar, ziddiyyət nümunəsi və profillər yenidən yüklənəcək.</p>
+    <div class="row end"><button class="ghost" id="resetNo">Ləğv et</button><button class="danger" id="resetYes">Bəli, sıfırla</button></div>
+  </div>
+</div>
+
+<div class="banner hidden" id="modeBanner"></div>
+<div class="banner err hidden" id="errBanner"></div>
+<div class="urgentStack" id="urgentStack"></div>
+<main class="grid">
+  <section>
+    <!-- 1. Ustanın izahı -->
+    <div class="card" id="inputCard">
+      <h2>1. Ustanın izahı</h2>
+      <p class="muted">Avadanlıqla necə işləmək lazım olduğunu öz sözlərinizlə danışın və ya yazın. Tam olması vacib deyil, çatışmayanları agent özü soruşacaq.</p>
+      <div class="row eqrow">
+        <input id="eqCode" placeholder="Avadanlıq kodu (məs. KMP-01)" title="Eyni koda başqa usta təlimat yazıbsa, ziddiyyət agenti fərqləri supervayzerə göndərir">
+        <select id="eqCat"><option value="auto">Kateqoriya: avtomatik</option></select>
+        <input id="eqShop" placeholder="Sex / xətt (məs. Sex 2)">
+      </div>
+      <textarea id="masterText" placeholder="Məsələn: Kompressoru işə salmazdan əvvəl yağ səviyyəsinə bax..."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost mic" id="micBtn" title="Danışın, mətn avtomatik yazılacaq">🎤 Danış</button>
+        <button class="ghost" id="demoBtn">Nümunə izah</button>
+        <span style="flex:1"></span>
+        <button id="createBtn">Təlimat yarat</button>
+      </div>
+    </div>
+
+    <!-- 2. Təlimat -->
+    <div class="card hidden" id="instrCard">
+      <div class="row"><h2 id="title" style="margin:0">Təlimat</h2><span class="pill op" id="verTag"></span><span class="pill" id="statusTag"></span></div>
+      <p class="muted" id="purpose"></p>
+      <div class="meter"><span class="muted">Tamlıq</span><div class="bar"><i id="meterFill" style="width:0"></i></div><b id="meterVal">–</b></div>
+      <div class="history" id="history"></div>
+      <div class="ppe" id="ppe"></div>
+      <ol class="steps" id="steps" style="margin-top:12px"></ol>
+      <div id="warnings"></div>
+    </div>
+
+    <!-- 3. Suallar -->
+    <div class="card hidden" id="qCard">
+      <h2>2. Agentin ustaya sualları</h2>
+      <p class="muted">Boşluq agenti təlimatda çatışmayanları tapdı. Operatorların sualları və "uyğun gəlmir" bildirişləri də burada görünür.</p>
+      <div class="howto">✍️ Suallara cavab yazın və ya 🎤 ilə deyin (operatorun "uyğun gəlmir" bildirişləri də daxil), sonra ən aşağıdakı <b>«✔ Cavabları göndər və təlimatı yenilə»</b> düyməsini basın. Agent cavabları təlimata yazır, yeni versiya yaranır, operatorların telefonunda yeni versiya görünür və onlar testdən yenidən keçir. Cavabsız qalan suallar növbəyə qalır.</div>
+      <div id="questions"></div>
+      <div class="row end"><button class="ghost" id="sampleAllBtn" title="Bütün suallara nümunə cavab yazılır, göndərməzdən əvvəl dəyişə bilərsiniz">💡 Hamısına nümunə cavab</button><button id="answerBtn">✔ Cavabları göndər və təlimatı yenilə</button></div>
+    </div>
+
+    <!-- 4. Təsdiq və QR -->
+    <div class="card hidden" id="approveCard">
+      <h2>3. Təsdiq və QR kod</h2>
+      <div id="reviewArea" class="hidden"></div>
+      <div id="approveArea"><p class="muted">Təlimat hazırdırsa, təsdiqləyin. Attestasiya testi yaradılacaq və QR kod çap üçün hazır olacaq.</p>
+        <button id="approveBtn">Təsdiqlə və QR yarat</button></div>
+      <div class="qrbox hidden" id="qrLabel">
+        <img id="qrImg" alt="QR kod">
+        <div>
+          <div style="font-weight:700;font-size:18px" id="qrTitle"></div>
+          <div class="muted" id="qrEquip"></div>
+          <p>Telefonla skan edin: təlimat, səsli oxuma, sual-cavab və attestasiya.</p>
+          <div class="row"><a id="opLink" target="_blank">Operator səhifəsini aç</a><button class="ghost" onclick="print()">Etiketi çap et</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Canlı agent paneli -->
+  <aside>
+    <div class="card agents">
+      <h2>Agentlər canlı</h2>
+      <div id="agentList"></div>
+      <div class="log" id="log"></div>
+    </div>
+  </aside>
+</main>
+
+<script src="/static/voice.js?v=8"></script>
+<script>
+const AGENTS = [
+  ["structurer", "Strukturlaşdırıcı", "İzahı addımlara bölür"],
+  ["gap", "Boşluq agenti", "Çatışmayanı tapıb ustaya soruşur"],
+  ["safety", "Təhlükəsizlik agenti", "Riskləri və mühafizə vasitələrini qeyd edir"],
+  ["updater", "Yeniləmə agenti", "Cavabları təlimata yazır, versiya artırır"],
+  ["quiz", "Attestasiya agenti", "Operator üçün test hazırlayır"],
+  ["qa", "Q&A agenti", "Operatorun suallarını cavablandırır"],
+  ["vision", "Foto yoxlama agenti", "Ustanın sözlərini avadanlığın fotosu ilə tutuşdurur"],
+  ["flag", "Operator bildirişləri", "\"Uyğun gəlmir\" bildirişlərini ustaya qaytarır"],
+  ["urgent", "🆘 Təcili kömək", "Operatorun təcili sualını dərhal ustaya çatdırır"],
+  ["conflict", "Ziddiyyət agenti", "Eyni avadanlıq üçün fərqli təlimatları tutuşdurub supervayzerə hesabat verir"],
+];
+const CATS = ["Kompressor", "Nasos", "Pres", "Dəzgah", "Qaynaq", "Konveyer", "Generator", "Qazan", "Soyuducu", "Qaldırıcı", "Mühərrik", "Digər"];
+const STATUS = { approved: ["Təsdiqlənib", "op"], draft: ["Qaralama", "crit"], processing: ["Hazırlanır", "crit"],
+  review: ["Supervayzerdə", "warnp"], archived: ["Arxivdə", ""], rejected: ["Rədd edilib", ""], error: ["Xəta", "crit"] };
+const $ = id => document.getElementById(id);
+let rid = null, es = null, rec = null, prevSteps = null;
+
+$("agentList").innerHTML = AGENTS.map(([k, n, r]) =>
+  `<div class="agent" id="ag-${k}"><div class="dot"></div><div><div class="name">${n}</div><div class="role">${r}</div><div class="out" id="out-${k}"></div></div></div>`).join("");
+
+const esc = s => (s ?? "").toString().replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+async function init() {
+  const cfg = await api("/api/config");
+  $("modeTag").textContent = cfg.mode === "mock" ? "OFFLINE · AI-siz" : (cfg.mode === "gemini" ? "Gemini · " : "Claude · ") + cfg.model;
+  $("modeTag").style.background = cfg.mode === "mock" ? "var(--warn)" : "var(--brand)";
+  showMode(cfg);
+  $("demoBtn").onclick = () => { $("masterText").value = cfg.demo_text; if (!$("eqShop").value) $("eqShop").value = "Sex 2 · Kompressor stansiyası"; };
+  $("eqCat").innerHTML += CATS.map(c => `<option>${c}</option>`).join("");
+  supBadge(); pollUrgent();
+  Voice.attachMic($("micBtn"), t => $("masterText").value = ($("masterText").value + " " + t).trim());
+  const list = await api("/api/instructions");
+  for (const i of list) $("picker").insertAdjacentHTML("beforeend", `<option value="${i.id}">${esc(i.title)} (v${i.version})</option>`);
+  $("picker").onchange = e => e.target.value ? open(e.target.value) : location.reload();
+  const fromHash = location.hash.slice(1);
+  if (fromHash) open(fromHash);
+}
+
+// ---------------- təcili suallar: bütün təlimatlardan, ekranın yuxarısında qırmızı
+let seenUrgent = null, titleTimer = null;
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.25, 0.5].forEach(t => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.type = "square"; g.gain.value = 0.08;
+      o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.15);
+    });
+  } catch {}
+}
+function flashTitle(on) {
+  clearInterval(titleTimer);
+  document.title = "UstaBilik · Usta paneli";
+  if (!on) return;
+  let k = 0;
+  titleTimer = setInterval(() => { document.title = (k++ % 2) ? "UstaBilik · Usta paneli" : "🆘 TƏCİLİ SUAL!"; }, 900);
+}
+async function pollUrgent() {
+  let list;
+  try { list = await api("/api/urgent"); } catch { return; }
+  const ids = list.map(u => u.qid);
+  const fresh = seenUrgent && ids.some(id => !seenUrgent.has(id));
+  const same = seenUrgent && ids.length === seenUrgent.size && ids.every(i => seenUrgent.has(i));
+  if (!same || !$("urgentStack").children.length) {
+    const typed = {}, focus = document.activeElement?.dataset?.uq;
+    document.querySelectorAll("[data-uq]").forEach(i => typed[i.dataset.uq] = i.value);
+    $("urgentStack").innerHTML = list.map(u => {
+      const mins = Math.max(0, Math.round((Date.now() / 1000 - u.t) / 60));
+      return `<div class="urgentItem"><div class="um">🆘 TƏCİLİ SUAL · <b>${esc(u.operator || "Operator")}</b> · ${esc(u.title)}${u.step_no ? " · " + ordinal(u.step_no) + " addım" : ""} · ${mins ? mins + " dəq əvvəl" : "indi"}</div>
+        <div class="uq">«${esc(u.question)}»</div>
+        <div class="row" style="flex-wrap:nowrap"><input type="text" data-uq="${u.qid}" placeholder="Cavabınızı yazın, operator dərhal görəcək..."><button class="ghost mic" data-umic="${u.qid}">🎤</button><button data-usend="${u.rid}|${u.qid}">Cavab ver</button></div>
+        ${u.rid !== rid ? `<div class="um" style="margin-top:6px"><a href="/#${u.rid}" onclick="setTimeout(()=>location.reload())">Təlimatı aç →</a></div>` : ""}</div>`;
+    }).join("");
+    document.querySelectorAll("[data-umic]").forEach(b => Voice.attachMic(b, t => { document.querySelector(`[data-uq="${b.dataset.umic}"]`).value = t; }));
+    document.querySelectorAll("[data-usend]").forEach(b => b.onclick = async () => {
+      const [r, q] = b.dataset.usend.split("|");
+      const inp = document.querySelector(`[data-uq="${q}"]`);
+      if (!inp.value.trim()) { inp.focus(); return; }
+      b.disabled = true;
+      try { await api(`/api/instructions/${r}/urgent/${q}/answer`, { method: "POST", body: JSON.stringify({ answer: inp.value.trim(), master: masterName() }) }); }
+      catch (e) { alertBox(e.message); b.disabled = false; return; }
+      pollUrgent(); if (r === rid) refresh();
+    });
+    document.querySelectorAll("[data-uq]").forEach(i => { if (typed[i.dataset.uq]) i.value = typed[i.dataset.uq]; });
+    if (focus) document.querySelector(`[data-uq="${focus}"]`)?.focus();
+  }
+  if (fresh) { beep(); }
+  flashTitle(ids.length > 0);
+  seenUrgent = new Set(ids);
+}
+setInterval(pollUrgent, 4000);
+
+async function supBadge() {
+  try {
+    const n = (await api("/api/conflicts")).filter(c => c.status === "pending").length;
+    $("supBadge").textContent = n; $("supBadge").classList.toggle("hidden", !n);
+  } catch {}
+}
+
+function setAgent(k, state, text) {
+  const el = $("ag-" + k); if (!el) return;
+  el.className = "agent " + state;
+  if (text) $("out-" + k).textContent = text;
+}
+
+function listen() {
+  if (es) es.close();
+  es = new EventSource(`/api/instructions/${rid}/events?since=${window._evCount || 0}`);
+  es.onmessage = async e => {
+    const ev = JSON.parse(e.data);
+    window._evCount = (window._evCount || 0) + 1;
+    const time = new Date(ev.t * 1000).toLocaleTimeString("az");
+    $("log").insertAdjacentHTML("afterbegin", `<div>${time} · ${esc(ev.text)}</div>`);
+    if (ev.agent === "system") {
+      if (ev.state === "error") alertBox(ev.text);
+      await refresh(); supBadge();
+    } else setAgent(ev.agent, ev.state, ev.text);
+  };
+  // bağlantı qırılsa (Wi-Fi, yuxu rejimi), qaldığı yerdən yenidən qoşul
+  es.onerror = () => { es.close(); setTimeout(() => { if (rid) listen(); }, 1500); };
+}
+
+function showMode(cfg, check) {
+  const b = $("modeBanner");
+  let html;
+  if (cfg.mode === "mock") {
+    html = `<b>⚠ Offline rejim: AI qoşulmayıb.</b> Mətn sadə qaydalarla təhlil olunur, nəticə AI qədər dəqiq deyil.
+      ${cfg.forced_mode ? "Səbəb: <code>LLM_MODE=mock</code> yazılıb." :
+        cfg.env_file ? `Səbəb: <code>${esc(cfg.env_file)}</code> faylında <code>GEMINI_API_KEY</code> boşdur.` :
+        `Səbəb: <code>.env</code> faylı tapılmadı. Onu bu ünvanda yaradın: <code>${esc(cfg.expected_env_file)}</code>`}
+      Açarı yazdıqdan sonra serveri dayandırıb (Ctrl+C) yenidən işə salın.`;
+  } else {
+    html = `AI rejimi: <b>${esc(cfg.mode)} · ${esc(cfg.model)}</b>${cfg.gemini_key_hint ? " · açar " + esc(cfg.gemini_key_hint) : ""}.`;
+  }
+  if (check) html += check.ok ? ` <b style="color:var(--brand)">✔ Test sorğusu işlədi (${check.seconds} san).</b>` : ` <b style="color:var(--crit)">✖ ${esc(check.error)}</b>`;
+  b.innerHTML = html + ` <button class="ghost" id="checkBtn" style="padding:4px 10px;margin-left:6px">AI-ni yoxla</button>`;
+  b.classList.remove("hidden");
+  b.classList.toggle("warnb", cfg.mode === "mock" || (check && !check.ok));
+  $("checkBtn").onclick = async () => { $("checkBtn").disabled = true; $("checkBtn").textContent = "Yoxlanılır..."; showMode(cfg, await api("/api/llm-check")); };
+}
+
+function alertBox(msg) {
+  $("errBanner").innerHTML = `<b>Xəta:</b> ${esc(msg)} <button class="ghost" style="padding:2px 8px;margin-left:6px" onclick="this.parentElement.classList.add('hidden')">✕</button>`;
+  $("errBanner").classList.remove("hidden"); $("log").insertAdjacentHTML("afterbegin", `<div style="color:var(--crit)">Xəta: ${esc(msg)}</div>`); }
+
+async function open(id) {
+  rid = id; location.hash = id; window._evCount = 0; prevSteps = null;
+  $("log").innerHTML = "";
+  AGENTS.forEach(([k]) => setAgent(k, "", ""));
+  listen();
+  await refresh();
+}
+
+async function refresh() {
+  rec = await api(`/api/instructions/${rid}`);
+  $("masterText").value = rec.master_text;
+  const ins = rec.instruction;
+  $("instrCard").classList.toggle("hidden", !ins);
+  $("qCard").classList.toggle("hidden", !ins);
+  $("approveCard").classList.toggle("hidden", !ins);
+  if (!ins) return;
+  $("title").textContent = ins.title;
+  const eq = rec.equipment || {};
+  $("purpose").textContent = [eq.code, eq.category, eq.workshop, ins.purpose].filter(Boolean).join(" · ");
+  $("verTag").textContent = "v" + rec.version;
+  const stt = STATUS[rec.status] || [rec.status, ""];
+  $("statusTag").textContent = stt[0];
+  $("statusTag").className = "pill " + stt[1];
+  $("meterFill").style.width = (rec.completeness || 0) + "%";
+  $("meterVal").textContent = (rec.completeness ?? "–") + "%";
+  $("history").innerHTML = rec.history.length > 1
+    ? rec.history.map((h, i) => (i ? " → " : "") + `<span class="${i === rec.history.length - 1 ? "up" : ""}">v${h.version}: ${h.completeness}%</span>`).join("") : "";
+  $("ppe").innerHTML = ins.ppe.map(p => `<span>${esc(p)}</span>`).join("");
+
+  const sig = s => JSON.stringify([s.action, s.parameter, s.check, s.if_wrong]);
+  const old = new Set((prevSteps || []).map(sig));
+  const photos = rec.photos || [], flags = rec.flags || [], media = rec.media || [];
+  // yenilənmə zamanı oynayan videonu itirməmək üçün yerini yadda saxla
+  const playing = [...document.querySelectorAll("#steps video")].filter(v => !v.paused).map(v => [v.dataset.vid, v.currentTime]);
+  const openFlag = n => rec.questions.some(q => q.kind === "operator_flag" && !q.answer && q.step_no === n);
+  $("steps").innerHTML = ins.steps.map(s => {
+    const fresh = prevSteps && !old.has(sig(s));
+    const ph = photos.filter(p => p.step_no === s.no);
+    const nFlags = flags.filter(f => f.step_no === s.no).length;
+    const thumbs = ph.length ? `<div class="thumbs">${ph.map(p => `<a href="/api/photos/${rid}/${p.id}.jpg" target="_blank"><img src="/api/photos/${rid}/${p.id}.jpg" title="${p.source === "operator" ? "Operatorun fotosu" : "Ustanın fotosu"}${p.check ? ": " + esc(p.check.observation) : ""}"></a>`).join("")}</div>` : "";
+    const m = media.find(x => x.step_no === s.no);
+    const busy = uploading[s.no];
+    const src = m && `/api/media/${rid}/${m.id}`;
+    const videoBox = busy !== undefined ? `<div class="videoBox"><div class="sub">⏳ Yüklənir: ${busy}%</div><div class="bar"><i style="width:${busy}%"></i></div></div>`
+      : m ? `<div class="videoBox">${m.kind === "video"
+            ? `<video controls preload="metadata" playsinline data-vid="${m.id}" src="${src}"></video>`
+            : `<a href="${src}" target="_blank"><img class="mediaImg" src="${src}" alt="Addımın şəkli"></a>`}
+          <div class="row"><span class="sub" title="${esc(m.name)}">${m.kind === "video" ? "🎬" : "🖼"} ${esc(m.name)} · ${(m.size / 1048576).toFixed(1)} MB</span><span style="flex:1"></span>
+          <label class="ghostBtn">Dəyiş<input type="file" accept="${MEDIA_ACCEPT}" data-vstep="${s.no}" hidden></label>
+          <button class="ghost smallBtn" data-vdel="${s.no}">Sil</button></div></div>`
+      : `<label class="videoAdd" title="Ustanın necə etdiyini göstərən şəkil (JPG, PNG, WEBP, HEIC) və ya video (MP4, MOV, WEBM). Məcburi deyil.">📎 Şəkil və ya video əlavə et (istəyə bağlı)<input type="file" accept="${MEDIA_ACCEPT}" data-vstep="${s.no}" hidden></label>`;
+    const flagBadge = nFlags ? `<span class="pill flag">⚠ ${nFlags} operator bildirişi</span>` : "";
+    const f = (label, v) => v ? `<div class="meta">${label}: <em>${esc(v)}</em></div>` : (s.critical && label !== "Alət" ? `<div class="meta missing">${label}: göstərilməyib</div>` : "");
+    return `<li class="${s.critical ? "critical" : ""} ${fresh ? "fresh" : ""} ${openFlag(s.no) ? "flagged" : ""}"><div class="no">${s.no}</div><div>
+      <div class="act">${esc(s.action)}${s.critical ? '<span class="pill crit">KRİTİK</span>' : ""}${flagBadge}</div>
+      ${f("Dəyər", s.parameter)}${f("Alət", s.tool)}${f("Yoxlama", s.check)}${f("Səhv olarsa", s.if_wrong)}
+      ${s.safety ? `<div class="safety">⚠ ${esc(s.safety)}</div>` : ""}${thumbs}${videoBox}</div>
+      <label class="photoBtn" title="Bu addımın fotosunu əlavə edin: agent sözlərinizi fotoya görə yoxlayacaq">📷<input type="file" accept="image/*" capture="environment" data-step="${s.no}" hidden></label></li>`;
+  }).join("");
+  prevSteps = ins.steps;
+  document.querySelectorAll("input[data-step]").forEach(inp => inp.onchange = () => uploadPhoto(+inp.dataset.step, inp.files[0]));
+  document.querySelectorAll("input[data-vstep]").forEach(inp => inp.onchange = () => uploadVideo(+inp.dataset.vstep, inp.files[0]));
+  document.querySelectorAll("[data-vdel]").forEach(b => b.onclick = () => deleteVideo(+b.dataset.vdel, b));
+  for (const [vid, t] of playing) {
+    const el = document.querySelector(`#steps video[data-vid="${vid}"]`);
+    if (el) { el.currentTime = t; el.play().catch(() => {}); }
+  }
+  $("warnings").innerHTML = ins.warnings.map(w => `<div class="safety">⚠ ${esc(w)}</div>`).join("");
+
+  const open = rec.questions.filter(q => !q.answer);
+  const done = rec.questions.filter(q => q.answer);
+  $("questions").innerHTML = (open.length ? "" : '<p class="muted">Açıq sual yoxdur.</p>') +
+    open.map(q => `<div class="q ${q.kind === "operator_flag" || q.kind === "photo_mismatch" || q.urgent ? "alert" : ""}"><div class="kind">${q.source === "operator" ? `<span class="pill ${q.urgent ? "urgent" : q.kind === "operator_flag" ? "flag" : "op"}">${q.urgent ? "🆘 TƏCİLİ" : q.kind === "operator_flag" ? "OPERATOR: UYĞUN GƏLMİR" : "OPERATORDAN"}</span> ` + esc(q.asked_by || "") : kindName(q.kind)}${q.step_no ? " · " + ordinal(q.step_no) + " addım" : ""}</div>
+      ${q.photo ? `<a href="/api/photos/${rid}/${q.photo}.jpg" target="_blank"><img class="qphoto" src="/api/photos/${rid}/${q.photo}.jpg"></a>` : ""}
+      <div class="qt">${esc(q.question)}</div>
+      <div class="row qrow"><input type="text" data-q="${q.id}" placeholder="Cavabınız..."><button class="ghost mic" data-mic="${q.id}">🎤</button></div>
+      <div class="row qactions"><button class="ghost sampleBtn" data-sample="${q.id}" title="AI ustanın verə biləcəyi nümunə cavabı yazır, siz dəyişə bilərsiniz">💡 Nümunə cavab</button>
+      </div></div>`).join("") +
+    done.map(q => `<div class="q answered"><div class="qt">${esc(q.question)}</div><div class="muted">Cavab: ${esc(q.answer)}</div></div>`).join("");
+  document.querySelectorAll("[data-mic]").forEach(b => Voice.attachMic(b, t => { document.querySelector(`[data-q="${b.dataset.mic}"]`).value = t; }));
+  document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => fillSample(b));
+  $("answerBtn").disabled = !open.length;
+  $("sampleAllBtn").classList.toggle("hidden", !open.length);
+
+  const approved = rec.status === "approved";
+  const c = rec.conflict;
+  $("reviewArea").classList.toggle("hidden", !["review", "archived", "rejected"].includes(rec.status));
+  if (rec.status === "review") $("reviewArea").innerHTML = `<div class="howto warnbox">🧑‍💼 <b>Supervayzerə göndərildi.</b> Bu avadanlıq (${esc(eq.code || eq.name || "")}) üçün başqa ustanın təsdiqlənmiş təlimatı var. Ziddiyyət agenti ${c ? c.report.differences.length : ""} fərq tapdı. Supervayzer hansının düzgün olduğunu seçənə qədər operatorlar köhnə təlimatı görür. <a href="/supervisor#${rid}">Hesabatı aç →</a></div>`;
+  else if (rec.status === "archived" || rec.status === "rejected") $("reviewArea").innerHTML = `<div class="howto">📦 Bu təlimat ${rec.status === "archived" ? "arxivə köçürülüb" : "supervayzer tərəfindən rədd edilib"}. Qüvvədə olan: <a href="/#${rec.replaced_by}" onclick="setTimeout(()=>location.reload())">${esc(rec.replaced_title || "yeni təlimat")}</a></div>`;
+  $("approveArea").classList.toggle("hidden", approved || rec.status !== "draft");
+  $("qrLabel").classList.toggle("hidden", !approved);
+  if (approved) {
+    $("qrImg").src = `/api/instructions/${rid}/qr.png?v=${rec.version}`;
+    $("qrTitle").textContent = ins.title;
+    $("qrEquip").textContent = `${ins.equipment} · v${rec.version}`;
+    $("opLink").href = `/op/${rid}`;
+  }
+}
+
+const kindName = k => ({ missing_field: "Çatışmayan məlumat", vague: "Qeyri-dəqiq ifadə", missing_step: "Ehtimal olunan unudulmuş addım", order: "Ardıcıllıq", photo_mismatch: "📷 Foto ilə ziddiyyət" }[k] || k);
+
+async function fillSample(btn) {
+  const qid = btn.dataset.sample, inp = document.querySelector(`input[data-q="${qid}"]`);
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ Yazılır...";
+  try {
+    const { answer } = await api(`/api/instructions/${rid}/questions/${qid}/sample`, { method: "POST" });
+    inp.value = answer; inp.focus();
+  } catch (e) { alertBox(e.message); }
+  btn.disabled = false; btn.textContent = label;
+}
+
+$("sampleAllBtn").onclick = async () => {
+  const btn = $("sampleAllBtn"), label = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ Cavablar yazılır...";
+  try {
+    const { answers } = await api(`/api/instructions/${rid}/samples`, { method: "POST" });
+    for (const [qid, a] of Object.entries(answers)) {
+      const inp = document.querySelector(`input[data-q="${qid}"]`);
+      if (inp && !inp.value.trim()) inp.value = a;
+    }
+  } catch (e) { alertBox(e.message); }
+  btn.disabled = false; btn.textContent = label;
+};
+
+const VIDEO_MAX_MB = 200;
+const MEDIA_ACCEPT = "image/*,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm,.jpg,.jpeg,.png,.webp,.heic,.heif";
+const MEDIA_RE = /\.(jpe?g|png|webp|gif|bmp|heic|heif|mp4|m4v|mov|webm)$/i;
+const uploading = {};  // addım nömrəsi -> yükləmə faizi
+
+function uploadVideo(stepNo, file) {
+  if (!file) return;
+  if (!MEDIA_RE.test(file.name) && !/^(image|video)\//.test(file.type)) { alertBox("Şəkil (JPG, PNG, WEBP, HEIC) və ya video (MP4, MOV, WEBM) seçin."); return; }
+  if (file.size > VIDEO_MAX_MB * 1048576) { alertBox(`Fayl çox böyükdür (${(file.size / 1048576).toFixed(0)} MB). Ən çoxu ${VIDEO_MAX_MB} MB.`); return; }
+  const fd = new FormData();
+  fd.append("step_no", stepNo); fd.append("file", file);
+  const xhr = new XMLHttpRequest();  // fetch yükləmə faizini göstərmir
+  xhr.open("POST", `/api/instructions/${rid}/media`);
+  uploading[stepNo] = 0; refresh();
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    uploading[stepNo] = Math.round(100 * e.loaded / e.total);
+    const box = document.querySelectorAll("#steps > li")[stepNo - 1]?.querySelector(".videoBox");
+    if (box) box.innerHTML = `<div class="sub">⏳ Yüklənir: ${uploading[stepNo]}%</div><div class="bar"><i style="width:${uploading[stepNo]}%"></i></div>`;
+  };
+  xhr.onloadend = () => {
+    delete uploading[stepNo];
+    if (xhr.status !== 200) {
+      let msg = "Fayl yüklənmədi";
+      try { msg = JSON.parse(xhr.responseText).detail || msg; } catch {}
+      alertBox(msg);
+    }
+    refresh();
+  };
+  xhr.send(fd);
+}
+
+async function deleteVideo(stepNo, btn) {
+  btn.disabled = true;
+  try { await api(`/api/instructions/${rid}/media/${stepNo}`, { method: "DELETE" }); }
+  catch (e) { alertBox(e.message); }
+  refresh();
+}
+
+async function uploadPhoto(stepNo, file) {
+  if (!file) return;
+  const fd = new FormData();
+  fd.append("step_no", stepNo); fd.append("file", file);
+  setAgent("vision", "running", `${ordinal(stepNo)} addımın fotosu yüklənir`);
+  const r = await fetch(`/api/instructions/${rid}/photos`, { method: "POST", body: fd });
+  if (!r.ok) alertBox((await r.json().catch(() => ({}))).detail || "Foto yüklənmədi");
+}
+
+$("createBtn").onclick = async () => {
+  const text = $("masterText").value.trim();
+  if (!text) return;
+  $("createBtn").disabled = true;
+  const { id } = await api("/api/instructions", { method: "POST", body: JSON.stringify({ text, author: masterName(), code: $("eqCode").value, category: $("eqCat").value, workshop: $("eqShop").value }) });
+  $("picker").insertAdjacentHTML("beforeend", `<option value="${id}" selected>Yeni təlimat</option>`);
+  await open(id);
+  $("createBtn").disabled = false;
+};
+
+const masterName = () => $("masterName").value.trim() || "Usta";
+try { $("masterName").value = localStorage.getItem("masterName") || ""; } catch {}
+$("masterName").onchange = () => { try { localStorage.setItem("masterName", $("masterName").value.trim()); } catch {} };
+$("teamLink").onclick = e => { e.preventDefault(); location.href = "/team?r=master&u=" + encodeURIComponent(masterName()); };
+
+$("resetBtn").onclick = () => $("resetModal").classList.remove("hidden");
+$("resetNo").onclick = () => $("resetModal").classList.add("hidden");
+$("resetModal").onclick = e => { if (e.target === $("resetModal")) $("resetModal").classList.add("hidden"); };
+$("resetYes").onclick = async () => {
+  $("resetYes").disabled = true; $("resetYes").textContent = "Sıfırlanır...";
+  try {
+    await api("/api/reset", { method: "POST" });
+    if (es) es.close();
+    location.href = "/";
+  } catch (e) { alertBox(e.message); $("resetYes").disabled = false; $("resetYes").textContent = "Bəli, sıfırla"; }
+};
+
+async function sendAnswers(ids, btn) {
+  const answers = {};
+  document.querySelectorAll("input[data-q]").forEach(i => {
+    if (i.value.trim() && (!ids || ids.includes(i.dataset.q))) answers[i.dataset.q] = i.value.trim();
+  });
+  if (!Object.keys(answers).length) {
+    const inp = ids && document.querySelector(`input[data-q="${ids[0]}"]`);
+    if (inp) { inp.focus(); inp.placeholder = "Əvvəl cavabı yazın..."; }
+    else { alertBox("Əvvəl ən azı bir suala cavab yazın."); document.querySelector("input[data-q]")?.focus(); }
+    return;
+  }
+  btn.disabled = true; $("answerBtn").disabled = true;
+  btn.textContent = "⏳ Təlimat yenilənir...";
+  try { await api(`/api/instructions/${rid}/answers`, { method: "POST", body: JSON.stringify({ answers, master: masterName() }) }); }
+  catch (e) { alertBox(e.message); btn.disabled = false; $("answerBtn").disabled = false; }
+}
+
+$("answerBtn").onclick = () => sendAnswers(null, $("answerBtn"));
+
+$("approveBtn").onclick = async () => {
+  $("approveBtn").disabled = true;
+  await api(`/api/instructions/${rid}/approve`, { method: "POST" });
+};
+
+// Operatorların yeni suallarını görmək üçün arabir yenilə
+setInterval(() => {
+  const typing = [...document.querySelectorAll("[data-q]")].some(i => i.value.trim() || i === document.activeElement);
+  const videoBusy = Object.keys(uploading).length || [...document.querySelectorAll("#steps video")].some(v => !v.paused);
+  if (rid && rec && rec.status === "approved" && !typing && !videoBusy) refresh();
+}, 8000);
+init();
+</script>
+</body>
+</html>

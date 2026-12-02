@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UstaBilik · Supervayzer</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .cf { margin-bottom: 18px; }
+  .cf.resolved { opacity: .85; }
+  .cfhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .cfhead h2 { margin: 0; font-size: 18px; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+  .side { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .side .lbl { font-weight: 700; font-size: 14.5px; color: var(--muted); }
+  .side.a .lbl { color: var(--info); }
+  .side.b .lbl { color: var(--brand); }
+  .reco { background: var(--info-soft); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
+  table.d { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 10px; }
+  table.d th { text-align: left; font-size: 13.5px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); }
+  table.d td { padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.va { background: #f3f6fd; } td.vb { background: #eff8f3; }
+  td.none { color: var(--muted); font-style: italic; }
+  .risk { font-size: 12.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+  .risk.high { background: var(--crit-soft); color: var(--crit); }
+  .risk.medium { background: var(--warn-soft); color: var(--warn); }
+  .risk.low { background: var(--bg); color: var(--muted); }
+  .pick { display: flex; gap: 4px; }
+  .pick label { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 600; font-size: 14.5px; user-select: none; }
+  .pick input { display: none; }
+  .pick input:checked + span { color: #fff; }
+  .pick label:has(input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .why { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .full { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 14.5px; }
+  .full ol { padding-left: 18px; margin: 6px 0; }
+  .full li { margin-bottom: 4px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .actions input { flex: 1; min-width: 180px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .decided { background: var(--brand-soft); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 760px) { .sides, .full { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">Usta<span>Bilik</span></div>
+  <div class="tag">Supervayzer · Ziddiyyətli təlimatlar</div>
+  <input id="supName" class="who" placeholder="Supervayzerin adı" style="margin-left:auto">
+  <a class="toplink" href="/kb">📚 Bilik bazası</a>
+  <a class="toplink" href="/">← Usta paneli</a>
+</header>
+<div class="wrap">
+  <p class="muted" style="margin-top:0">Eyni avadanlıq üçün iki usta fərqli təlimat yazanda <b>Ziddiyyət agenti</b> onları tutuşdurur və fərqləri bura göndərir. Hər fərqdə düzgün variantı seçin: hamısı A olsa köhnə təlimat qalır, hamısı B olsa yenisi təsdiqlənir, qarışıq seçimdə ikisi birləşdirilir. Operatorlar yalnız seçilmiş təlimatı görür.</p>
+  <div id="list"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek"];
+const fmtDate = t => { if (!t) return ""; const d = new Date(t * 1000); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const RISK = { high: "Yüksək risk", medium: "Orta risk", low: "Aşağı risk" };
+const ASPECT = { value: "Dəyər", order: "Ardıcıllıq", missing_step: "Addım", safety: "Təhlükəsizlik", check: "Yoxlama", other: "Digər" };
+const NONE = v => !v || /^yoxdur|göstərilməyib|yazılmayıb/i.test(v);
+try { $("supName").value = localStorage.getItem("supName") || ""; } catch {}
+$("supName").onchange = () => { try { localStorage.setItem("supName", $("supName").value.trim()); } catch {} };
+
+function defaultPick(rec, d) {
+  if (rec === "a" || rec === "b") return rec;
+  if (NONE(d.a)) return "b";
+  if (NONE(d.b)) return "a";
+  return "b";
+}
+
+function steps(ins) {
+  return `<ol>${ins.steps.map(s => `<li>${esc(s.action)}${s.parameter ? ` <em>(${esc(s.parameter)})</em>` : ""}${s.critical ? ' <span class="pill crit">KRİTİK</span>' : ""}</li>`).join("")}</ol>
+    <div class="sub">FMV: ${esc(ins.ppe.join(", ") || "–")}</div>`;
+}
+
+function card(c, idx) {
+  const r = c.report, eq = c.equipment, pending = c.status === "pending";
+  const high = r.differences.filter(d => d.risk === "high").length;
+  const recoText = { a: "A-nı saxlamaq", b: "B-ni təsdiqləmək", merge: "İkisini birləşdirmək" }[r.recommended];
+  const side = (k, x, note) => `<div class="side ${k}"><div class="lbl">${k.toUpperCase()} · ${note}</div>
+      <div style="font-weight:600">${esc(x.title)} <span class="pill op">v${x.version}</span></div>
+      <div class="sub">Usta: <b>${esc(x.author)}</b> · ${x.steps} addım, ${x.critical} kritik${x.trained ? ` · ${x.trained} operator öyrənib` : ""}</div></div>`;
+  return `<div class="card cf ${pending ? "" : "resolved"}" id="c-${c.id}">
+    <div class="cfhead"><h2>${esc(eq.code || eq.name)} · ${esc(eq.name)}</h2><span class="pill">${esc(eq.category)}</span><span class="sub">${esc(eq.workshop)}</span>
+      <span style="flex:1"></span>${pending ? `<span class="pill crit">Qərar gözləyir</span>` : `<span class="pill op">Həll edilib</span>`}</div>
+    <div class="sides">${side("a", c.a, c.a.status === "approved" ? "Hazırda qüvvədədir" : c.a.status === "archived" ? "Arxivdə" : "Köhnə")}${side("b", c.b, "Yeni, " + fmtDate(c.created))}</div>
+    <div class="reco">🤖 <b>Ziddiyyət agenti:</b> ${esc(r.summary)} <br><b>Tövsiyə: ${recoText}.</b> ${esc(r.recommendation)}</div>
+    <div class="scroll"><table class="d"><tr><th>Fərq</th><th>A</th><th>B</th><th>Risk</th>${pending ? "<th>Düzgün olan</th>" : "<th>Qərar</th>"}</tr>
+      ${r.differences.map((d, i) => {
+        const pick = pending ? defaultPick(r.recommended, d) : (c.decision?.choices?.[i] || "b");
+        return `<tr><td><b>${esc(d.topic)}</b><div class="why">${ASPECT[d.aspect] || ""} · ${esc(d.why)}</div></td>
+          <td class="va ${NONE(d.a) ? "none" : ""}">${esc(d.a)}${d.a_step ? `<div class="why">Addım ${d.a_step}</div>` : ""}</td>
+          <td class="vb ${NONE(d.b) ? "none" : ""}">${esc(d.b)}${d.b_step ? `<div class="why">Addım ${d.b_step}</div>` : ""}</td>
+          <td><span class="risk ${d.risk}">${RISK[d.risk]}</span></td>
+          <td>${pending ? `<div class="pick"><label><input type="radio" name="p-${idx}-${i}" value="a" ${pick === "a" ? "checked" : ""}><span>A</span></label><label><input type="radio" name="p-${idx}-${i}" value="b" ${pick === "b" ? "checked" : ""}><span>B</span></label></div>` : `<b>${pick.toUpperCase()}</b>`}</td></tr>`;
+      }).join("")}</table></div>
+    <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">Hər iki təlimatı tam göstər</summary>
+      <div class="full"><div><b>A · ${esc(c.a.author)}</b>${steps(c.a.instruction)}</div><div><b>B · ${esc(c.b.author)}</b>${steps(c.b.instruction)}</div></div></details>
+    ${pending ? `<div class="actions"><button class="ghost" data-all="a" data-i="${idx}">Hamısında A</button><button class="ghost" data-all="b" data-i="${idx}">Hamısında B</button>
+        <input id="note-${idx}" placeholder="Qeyd (məs. pasporta görə 160 bar)"><button data-decide="${idx}">✔ Qərarı təsdiqlə</button></div>`
+      : `<div class="decided">✔ <b>${esc(c.decision?.result || "Qərar verilib")}</b> · ${esc(c.decision?.supervisor || "")} · ${fmtDate(c.decision?.t)}${c.decision?.note ? ` · «${esc(c.decision.note)}»` : ""}
+        · <a href="/op/${c.b.status === "approved" ? c.b.id : c.a.id}" target="_blank">Operatorun gördüyü təlimat →</a></div>`}
+  </div>`;
+}
+
+let items = [];
+async function load() {
+  items = await (await fetch("/api/conflicts")).json();
+  $("list").innerHTML = items.map(card).join("") || '<div class="card"><p class="muted">Hazırda ziddiyyətli təlimat yoxdur.</p></div>';
+  document.querySelectorAll("[data-all]").forEach(b => b.onclick = () =>
+    document.querySelectorAll(`#c-${items[b.dataset.i].id} input[value="${b.dataset.all}"]`).forEach(r => r.checked = true));
+  document.querySelectorAll("[data-decide]").forEach(b => b.onclick = () => decide(+b.dataset.decide, b));
+  const h = location.hash.slice(1);
+  if (h && $("c-" + h)) $("c-" + h).scrollIntoView({ behavior: "smooth" });
+}
+
+async function decide(idx, btn) {
+  const c = items[idx];
+  const choices = c.report.differences.map((_, i) => (document.querySelector(`input[name="p-${idx}-${i}"]:checked`) || {}).value || "b");
+  btn.disabled = true; btn.textContent = "⏳ Tətbiq olunur...";
+  const r = await fetch(`/api/conflicts/${c.id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ choices, supervisor: $("supName").value.trim() || "Supervayzer", note: $(`note-${idx}`).value.trim() }) });
+  if (!r.ok) { btn.disabled = false; btn.textContent = "✔ Qərarı təsdiqlə"; btn.textContent = "Xəta: " + ((await r.json().catch(() => ({}))).detail || r.statusText); return; }
+  location.hash = c.id;
+  await load();
+}
+load();
+</script>
+</body>
+</html>

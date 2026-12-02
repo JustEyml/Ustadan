@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UstaBilik · Reytinq</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .kpi b { display: block; font-size: 28px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 14.5px; color: var(--muted); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  .tabs2 { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs2 button { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .tabs2 button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .board { list-style: none; margin: 0; padding: 0; }
+  .board li { display: grid; grid-template-columns: 34px 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
+  .board li:hover, .board li.sel { background: var(--brand-soft); }
+  .rank { font-weight: 700; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .rank.top { font-size: 20px; }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; background: var(--brand); font-size: 15px; }
+  .av.op { background: var(--info); }
+  .av.big { width: 64px; height: 64px; font-size: 22px; }
+  .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { font-size: 14px; color: var(--muted); }
+  .pts { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  .pts small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .phead { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+  .lvl { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 6px; width: 220px; max-width: 100%; }
+  .lvl i { display: block; height: 100%; background: var(--brand); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 10px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13.5px; color: var(--muted); }
+  table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.t th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13.5px; padding: 6px; border-bottom: 1px solid var(--line); }
+  table.t td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.t td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .ok { color: var(--brand); font-weight: 600; }
+  .no { color: var(--warn); font-weight: 600; }
+  h3 { margin: 16px 0 6px; font-size: 15px; }
+  .feed div { font-size: 14.5px; padding: 5px 0; border-bottom: 1px dashed var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  .feed .p { color: var(--brand); font-weight: 600; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14.5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">Usta<span>Bilik</span></div>
+  <div class="tag">Reytinq və profillər</div>
+  <a class="toplink" href="/" style="margin-left:auto">← Usta paneli</a>
+</header>
+<div class="wrap">
+  <div class="kpis" id="kpis"></div>
+  <div class="two">
+    <div class="card">
+      <h2 style="margin-top:0">Reytinq</h2>
+      <div class="tabs2"><button data-r="master" class="active">🛠 Ustalar</button><button data-r="operator">👷 Operatorlar</button></div>
+      <ul class="board" id="board"></ul>
+      <details style="margin-top:12px"><summary>Xallar necə hesablanır?</summary><div id="rules" class="sub" style="margin-top:6px"></div></details>
+    </div>
+    <div class="card" id="profile"><p class="muted">Profilə baxmaq üçün soldan bir nəfər seçin.</p></div>
+  </div>
+  <p class="sub" id="seedNote" style="margin-top:12px"></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek"];
+const fmtDate = t => { if (!t) return ""; const d = new Date(t * 1000); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const params = new URLSearchParams(location.search);
+let data, role = params.get("r") === "operator" ? "operator" : "master", sel = params.get("u");
+
+function kpis(k) {
+  const items = [
+    [k.approved, `Təsdiqlənmiş təlimat (cəmi ${k.instructions})`],
+    [k.masters, "Biliyini yazıya köçürən usta"],
+    [k.trained, "Attestasiyadan keçmiş operator təlimi"],
+    [k.auto_answers, "Ustasız cavablanan operator sualı"],
+    [k.hours_saved + " saat", "Ustanın qənaət olunan vaxtı"],
+    [k.fixes, "Tutulub düzəldilən təlimat səhvi"],
+  ];
+  $("kpis").innerHTML = items.map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+}
+
+function board() {
+  document.querySelectorAll(".tabs2 button").forEach(b => b.classList.toggle("active", b.dataset.r === role));
+  const list = role === "master" ? data.masters : data.operators;
+  $("board").innerHTML = list.map((p, i) => {
+    const sub = role === "master"
+      ? `${p.stats.approved} təlimat · ${p.stats.trained} operator öyrədib`
+      : `${p.stats.passed} təlim keçib · orta bal ${p.stats.avg_score}%`;
+    return `<li data-i="${i}" class="${p.name === sel ? "sel" : ""}">
+      <div class="rank ${i < 3 ? "top" : ""}">${["🥇", "🥈", "🥉"][i] || i + 1}</div>
+      <div class="av ${role === "operator" ? "op" : ""}">${esc(initials(p.name))}</div>
+      <div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="sub">${esc(p.level.name)} · ${esc(sub)}</div></div>
+      <div class="pts">${p.points}<small>xal</small></div></li>`;
+  }).join("") || '<p class="muted">Hələ heç kim yoxdur.</p>';
+  document.querySelectorAll("#board li").forEach(li => li.onclick = () => { sel = list[+li.dataset.i].name; board(); profile(); });
+  const r = data.rules[role];
+  $("rules").innerHTML = r.map(x => `<div>+${x.points} · ${esc(x.label)}</div>`).join("");
+}
+
+function profile() {
+  const list = role === "master" ? data.masters : data.operators;
+  const p = list.find(x => x.name === sel);
+  if (!p) { $("profile").innerHTML = '<p class="muted">Profilə baxmaq üçün soldan bir nəfər seçin.</p>'; return; }
+  const lv = p.level;
+  let stats, body;
+  if (role === "master") {
+    const s = p.stats;
+    stats = [[s.approved, "Təsdiqlənmiş təlimat"], [s.operators, "Təlimatı açan operator"], [s.trained, "Attestasiyadan keçən"],
+             [s.auto_answers, "Ustasız cavablanan sual"], [s.fixes, "Düzəldilən səhv"]];
+    body = `<h3>Yaratdığı təlimatlar</h3><div class="scroll"><table class="t"><tr><th>Təlimat</th><th>Versiya</th><th>Operator</th><th>Keçən</th><th>Ustasız cavab</th><th>Bildiriş</th></tr>
+      ${p.instructions.map(i => `<tr><td><a href="/#${i.id}">${esc(i.title)}</a><div class="sub">${i.status === "approved" ? "Təsdiqlənib" : "Qaralama"}${i.created ? " · " + fmtDate(i.created) : ""}</div></td>
+        <td class="n">v${i.version}</td><td class="n">${i.operators}</td><td class="n">${i.trained}</td><td class="n">${i.auto_answers}</td><td class="n">${i.flags}</td></tr>`).join("")}
+      </table></div>`;
+  } else {
+    const s = p.stats;
+    stats = [[s.passed, "Keçdiyi təlim"], [s.started, "Başladığı təlim"], [s.avg_score + "%", "Orta test balı"],
+             [s.steps, "İcra etdiyi addım"], [s.flags, "Uyğunsuzluq bildirişi"]];
+    body = `<h3>Təlimlər</h3><div class="scroll"><table class="t"><tr><th>Təlim</th><th>Usta</th><th>Ən yaxşı bal</th><th>Cəhd</th><th>Nəticə</th></tr>
+      ${p.trainings.map(t => `<tr><td>${esc(t.title)}<div class="sub">${t.steps} addım icra edilib</div></td><td>${esc(t.author)}</td>
+        <td class="n">${t.attempts ? t.best + "%" : "–"}</td><td class="n">${t.attempts}</td>
+        <td>${t.passed ? `<span class="ok">✔ Keçib</span><div class="sub">${fmtDate(t.passed_at)}</div>` : t.attempts ? '<span class="no">Keçməyib</span>' : '<span class="sub">Test verməyib</span>'}</td></tr>`).join("")}
+      </table></div>`;
+  }
+  const br = Object.values(p.breakdown).sort((a, b) => b.points - a.points);
+  $("profile").innerHTML = `
+    <div class="phead"><div class="av big ${role === "operator" ? "op" : ""}">${esc(initials(p.name))}</div>
+      <div><div style="font-size:20px;font-weight:700">${esc(p.name)}</div>
+      <div class="sub">${role === "master" ? "Usta" : "Operator"} · Səviyyə: <b>${esc(lv.name)}</b> · ${p.points} xal${lv.next ? ` · növbəti səviyyəyə ${lv.next - p.points} xal` : ""}</div>
+      <div class="lvl"><i style="width:${lv.progress}%"></i></div></div></div>
+    <div class="stats">${stats.map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>
+    ${body}
+    <h3>Xallar haradan gəlib</h3>
+    <table class="t">${br.map(b => `<tr><td>${esc(b.label)}</td><td class="n">${b.count} dəfə</td><td class="n"><b>+${b.points}</b></td></tr>`).join("")}</table>
+    ${p.activity.length ? `<h3>Son fəaliyyət</h3><div class="feed">${p.activity.map(a => `<div><span>${fmtDate(a.t)} · ${esc(a.text)}</span><span class="p">+${a.points}</span></div>`).join("")}</div>` : ""}`;
+  history.replaceState(null, "", `/team?r=${role}&u=${encodeURIComponent(p.name)}`);
+}
+
+document.querySelectorAll(".tabs2 button").forEach(b => b.onclick = () => {
+  role = b.dataset.r;
+  const list = role === "master" ? data.masters : data.operators;
+  if (!list.some(x => x.name === sel)) sel = list[0]?.name;
+  board(); profile();
+});
+
+(async () => {
+  data = await (await fetch("/api/leaderboard")).json();
+  kpis(data.kpi);
+  const list = role === "master" ? data.masters : data.operators;
+  if (!list.some(x => x.name === sel)) sel = list[0]?.name;
+  board(); profile();
+  if (data.seeded) $("seedNote").textContent = "Reytinqdə nümunə təlimatlar da var (7 təlimat, 3 usta). Onları söndürmək üçün .env-də DEMO_SEED=0 yazın.";
+})();
+</script>
+</body>
+</html>

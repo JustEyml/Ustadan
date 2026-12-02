@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UstaBilik · Operator</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+</head>
+<body class="op">
+<header class="top">
+  <div class="logo">Usta<span>Bilik</span></div>
+  <div class="tag" id="ver"></div>
+  <a class="toplink" id="profileLink" href="/team" style="margin-left:auto">👤 Profilim</a>
+</header>
+<main>
+  <h2 id="title" style="margin:4px 0 2px"></h2>
+  <div class="muted" id="equip" style="margin-bottom:10px"></div>
+  <div class="row" style="margin-bottom:12px">
+    <input type="text" id="opName" placeholder="Adınız" style="flex:1">
+  </div>
+
+  <div class="tabs">
+    <button data-tab="learn" class="active">📖 Təlimat</button>
+    <button data-tab="test">✅ Attestasiya</button>
+    <button data-tab="ask">💬 Sual ver</button>
+  </div>
+
+  <!-- Təlimat / checklist -->
+  <section id="tab-learn">
+    <div class="lock" id="lockMsg">🔒 İşə başlamaq üçün əvvəl təlimatı öyrənin və attestasiyadan keçin. Addımları dinləmək üçün 🔊 düyməsinə basın.</div>
+    <div class="okbox hidden" id="okMsg">✔ Attestasiyadan keçmisiniz. Hər addımı icra etdikdən sonra işarələyin.</div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="listen" id="readAll" style="flex:1">🔊 Hamısını səslə oxu</button>
+      <button class="ghost" id="stopBtn">⏹</button>
+    </div>
+    <div class="ppe" id="ppe" style="margin-bottom:10px"></div>
+    <ol class="steps" id="steps"></ol>
+    <div id="warnings"></div>
+  </section>
+
+  <!-- Attestasiya -->
+  <section id="tab-test" class="hidden">
+    <div id="quiz"></div>
+    <button class="big" id="submitQuiz">Cavabları yoxla</button>
+    <div id="quizResult" style="margin-top:12px"></div>
+  </section>
+
+  <!-- Sual-cavab -->
+  <section id="tab-ask" class="hidden">
+    <p class="muted">Sualınızı yazın və ya 🎤 basıb danışın. Cavab təlimatdan verilir və səslə oxunur.</p>
+    <div class="chat" id="chat"></div>
+    <div class="row" style="position:sticky;bottom:8px;background:var(--bg);padding:6px 0">
+      <button class="ghost mic" id="askMic" style="font-size:22px">🎤</button>
+      <input type="text" id="askInput" placeholder="Məsələn: təzyiq neçə bar olmalıdır?" style="flex:1">
+      <button id="askBtn">Göndər</button>
+    </div>
+  </section>
+</main>
+
+<!-- Təcili kömək: həmişə ekranın altında -->
+<div class="sosBar"><button id="sosBtn" class="sosBtn">🆘 Təcili kömək</button></div>
+<div class="sheetBg hidden" id="sosSheet">
+  <div class="sheet">
+    <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">🆘 Təcili kömək</h2><button class="ghost" id="sosClose" aria-label="Bağla">✕</button></div>
+    <div class="safety" style="margin:10px 0 12px">Təhlükə varsa, əvvəlcə qırmızı <b>STOP</b> düyməsini basın və avadanlıqdan uzaqlaşın.</div>
+    <div class="optHint">1 · İlk seçim: təlimatı yazan ustaya zəng</div>
+    <a class="callBtn" id="callMaster" href="#">📞 Ustaya zəng et</a>
+    <div class="optHint">2 · Usta cavab vermirsə</div>
+    <a class="callBtn alt" id="callSup" href="#">📞 Supervayzerə zəng et</a>
+    <div class="optHint">3 · Zəng mümkün deyilsə (məs. sexdə səs-küy)</div>
+    <button class="callBtn write" id="sosWrite" type="button">✍ Təcili sual göndər</button>
+    <div class="sub" id="demoPhones" style="margin-top:4px"></div>
+    <div id="sosForm" class="hidden" style="margin-top:8px">
+      <textarea id="sosText" placeholder="Məsələn: Manometr 10 bar göstərir, STOP basdım. İndi nə edim?" style="min-height:90px"></textarea>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap">
+        <button class="ghost mic" id="sosMic">🎤</button>
+        <button class="danger" id="sosSend" style="flex:1">Ustaya təcili göndər</button>
+      </div>
+    </div>
+    <div id="sosStatus"></div>
+  </div>
+</div>
+
+<script src="/static/voice.js?v=8"></script>
+<script>
+const $ = id => document.getElementById(id);
+const rid = location.pathname.split("/").pop();
+const esc = s => (s ?? "").toString().replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let rec, quiz = [], picks = [], passed = false, done = new Set();
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+const opName = () => $("opName").value.trim() || "Operator";
+
+function stepText(s) {
+  let t = `Addım ${s.no}. ${s.action}.`;
+  if (s.parameter) t += ` Dəyər: ${s.parameter}.`;
+  if (s.check) t += ` Yoxlayın: ${s.check}.`;
+  if (s.safety) t += ` Diqqət! ${s.safety}`;
+  return t;
+}
+
+// Ustanın addım üçün şəkli və ya videosu: yalnız düyməyə basanda açılır, video özü başlamır
+const openMedia = new Set();
+function mediaOf(no) { return (rec.media || []).find(m => m.step_no === no); }
+function mediaBlock(no) {
+  const m = mediaOf(no);
+  if (!m) return "";
+  const open = openMedia.has(no);
+  const label = open ? "✕ Bağla" : (m.kind === "video" ? "▶ Ustanın necə etdiyinə bax" : "🖼 Ustanın necə etdiyinə bax");
+  return `<button class="ghost watchBtn" onclick="toggleMedia(${no})">${label}</button>
+    <div class="opVideo ${open ? "" : "hidden"}" id="media-${no}">${open ? mediaEl(m) : ""}</div>`;
+}
+function mediaEl(m) {
+  const src = `/api/media/${rid}/${m.id}`;
+  return m.kind === "video" ? `<video controls playsinline preload="metadata" src="${src}"></video>` : `<img src="${src}" alt="Ustanın şəkli">`;
+}
+function toggleMedia(no) {
+  const m = mediaOf(no), box = $("media-" + no);
+  if (!m || !box) return;
+  const btn = box.previousElementSibling;
+  if (openMedia.has(no)) {
+    openMedia.delete(no);
+    box.querySelector("video")?.pause();
+    box.classList.add("hidden");
+    btn.textContent = m.kind === "video" ? "▶ Ustanın necə etdiyinə bax" : "🖼 Ustanın necə etdiyinə bax";
+    return;
+  }
+  openMedia.add(no);
+  if (!box.firstChild) box.innerHTML = mediaEl(m);
+  box.classList.remove("hidden");
+  btn.textContent = "✕ Bağla";
+  const v = box.querySelector("video");
+  if (v) { Voice.stop(); v.play().catch(() => {}); }  // istifadəçi düyməni basıb: oynatmaq olar
+}
+
+function render() {
+  const ins = rec.instruction;
+  $("title").textContent = ins.title;
+  $("equip").textContent = ins.equipment;
+  $("ver").textContent = "v" + rec.version;
+  $("ppe").innerHTML = ins.ppe.map(p => `<span>${esc(p)}</span>`).join("");
+  $("lockMsg").classList.toggle("hidden", passed);
+  $("okMsg").classList.toggle("hidden", !passed);
+  $("steps").innerHTML = ins.steps.map(s => `
+    <li class="${s.critical ? "critical" : ""} ${done.has(s.no) ? "doneStep" : ""}">
+      <div class="no">${done.has(s.no) ? "✓" : s.no}</div>
+      <div><div class="act">${esc(s.action)}${s.critical ? '<span class="pill crit">KRİTİK</span>' : ""}</div>
+        ${s.parameter ? `<div class="meta">Dəyər: <em>${esc(s.parameter)}</em></div>` : ""}
+        ${s.check ? `<div class="meta">Yoxlama: <em>${esc(s.check)}</em></div>` : ""}
+        ${s.if_wrong ? `<div class="meta">Səhv olarsa: <em>${esc(s.if_wrong)}</em></div>` : ""}
+        ${s.safety ? `<div class="safety">⚠ ${esc(s.safety)}</div>` : ""}
+        ${(rec.photos || []).filter(p => p.step_no === s.no && p.source === "master").slice(0, 1).map(p => `<img class="stepPhoto" src="/api/photos/${rid}/${p.id}.jpg" alt="Addımın fotosu">`).join("")}
+        ${mediaBlock(s.no)}
+        ${passed ? `<button class="ghost" style="margin-top:8px" onclick="mark(${s.no})" ${done.has(s.no) ? "disabled" : ""}>${done.has(s.no) ? "İcra olundu" : "İcra etdim"}</button>` : ""}
+        <button class="flagBtn" onclick="toggleFlag(${s.no})">⚠ Avadanlığa uyğun gəlmir</button>
+        <div class="flagForm hidden" id="flag-${s.no}">
+          <textarea id="flagNote-${s.no}" placeholder="Nə uyğun gəlmir? Məsələn: düymə sağda yox, arxadadır" style="min-height:70px"></textarea>
+          <div class="row" style="margin-top:6px">
+            <button class="ghost mic" id="flagMic-${s.no}">🎤</button>
+            <label class="photoBtn">📷 Foto<input type="file" accept="image/*" capture="environment" id="flagPhoto-${s.no}" hidden></label>
+            <span style="flex:1"></span>
+            <button class="warn" onclick="sendFlag(${s.no})">Ustaya göndər</button>
+          </div>
+        </div>
+      </div>
+      <button class="listen" onclick="Voice.speak(stepText(rec.instruction.steps[${s.no - 1}]))">🔊</button>
+    </li>`).join("");
+  $("warnings").innerHTML = ins.warnings.map(w => `<div class="safety">⚠ ${esc(w)}</div>`).join("");
+  if (prefetchedV !== rec.version) { prefetchedV = rec.version; Voice.prefetch(ins.steps.map(stepText)); }
+}
+let prefetchedV = null;
+
+function toggleFlag(no) {
+  const f = $("flag-" + no);
+  f.classList.toggle("hidden");
+  if (!f.dataset.ready) { f.dataset.ready = 1; Voice.attachMic($("flagMic-" + no), t => $("flagNote-" + no).value = ($("flagNote-" + no).value + " " + t).trim()); }
+}
+
+async function sendFlag(no) {
+  const fd = new FormData();
+  fd.append("step_no", no); fd.append("note", $("flagNote-" + no).value.trim()); fd.append("operator", opName());
+  const photo = $("flagPhoto-" + no).files[0];
+  if (photo) fd.append("file", photo);
+  const r = await fetch(`/api/instructions/${rid}/flag`, { method: "POST", body: fd });
+  if (!r.ok) { alert("Göndərilmədi"); return; }
+  $("flag-" + no).innerHTML = '<div class="okbox" style="margin:0">Ustaya göndərildi. Usta təsdiqləyənə qədər bu addımda ehtiyatlı olun.</div>';
+  Voice.speak("Bildiriş ustaya göndərildi. Usta təsdiqləyənə qədər bu addımda ehtiyatlı olun.");
+}
+
+async function mark(no) {
+  await api(`/api/instructions/${rid}/log`, { method: "POST", body: JSON.stringify({ operator: opName(), step_no: no }) });
+  done.add(no); render();
+  const next = rec.instruction.steps.find(s => !done.has(s.no));
+  if (next) Voice.speak("Növbəti. " + stepText(next)); else Voice.speak("Bütün addımlar icra olundu. Uğurlar!");
+}
+
+$("readAll").onclick = async () => {
+  for (const s of rec.instruction.steps) {
+    if ($("readAll").dataset.stop) break;
+    await Voice.speak(stepText(s));
+  }
+  delete $("readAll").dataset.stop;
+};
+$("stopBtn").onclick = () => { $("readAll").dataset.stop = 1; Voice.stop(); };
+
+// Tablar
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  ["learn", "test", "ask"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "test") loadQuiz();
+});
+
+// Attestasiya
+async function loadQuiz() {
+  if (quiz.length) return;
+  try { quiz = await api(`/api/instructions/${rid}/quiz`); }
+  catch (e) { $("quiz").innerHTML = `<div class="lock">${esc(e.message)}</div>`; return; }
+  picks = quiz.map(() => -1);
+  $("quiz").innerHTML = quiz.map((q, i) => `
+    <div class="card"><div class="row"><b style="flex:1">${i + 1}. ${esc(q.question)}</b>
+      <button class="listen" onclick="Voice.speak(quizText(${i}))">🔊</button></div>
+      ${q.options.map((o, j) => `<button class="opt" data-q="${i}" data-o="${j}">${"ABCD"[j]}) ${esc(o)}</button>`).join("")}
+    </div>`).join("");
+  document.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    const i = +b.dataset.q; picks[i] = +b.dataset.o;
+    document.querySelectorAll(`.opt[data-q="${i}"]`).forEach(x => x.classList.toggle("sel", x === b));
+  });
+}
+const quizText = i => `${quiz[i].question} ` + quiz[i].options.map((o, j) => `${"ABCD"[j]}: ${o}.`).join(" ");
+
+$("submitQuiz").onclick = async () => {
+  if (picks.includes(-1)) { $("quizResult").innerHTML = '<div class="lock">Bütün suallara cavab verin.</div>'; return; }
+  const r = await api(`/api/instructions/${rid}/quiz`, { method: "POST", body: JSON.stringify({ operator: opName(), answers: picks }) });
+  if (r.passed) {
+    passed = true; store.set("passed-" + rid + "-" + rec.version, "1");
+    $("quizResult").innerHTML = `<div class="okbox">✔ Təbriklər! Nəticə: ${r.score}%. İşə başlamağa icazə verildi.</div>`;
+    Voice.speak("Təbriklər! Attestasiyadan keçdiniz. İşə başlaya bilərsiniz.");
+    render();
+    setTimeout(() => document.querySelector('[data-tab="learn"]').click(), 1500);
+  } else {
+    $("quizResult").innerHTML = `<div class="lock">Nəticə: ${r.score}%. İcazə üçün bütün cavablar düzgün olmalıdır. Bu addımları təkrar öyrənin:</div>` +
+      r.wrong.map(w => `<div class="q"><div class="qt">${esc(w.question)}</div><div class="muted">${esc(w.explanation)}</div></div>`).join("");
+    Voice.speak("Testdən keçmədiniz. Qeyd olunan addımları yenidən öyrənin.");
+  }
+};
+
+// Sual-cavab
+async function ask(q) {
+  if (!q) return;
+  $("askInput").value = "";
+  $("chat").insertAdjacentHTML("beforeend", `<div class="msg me">${esc(q)}</div>`);
+  $("chat").insertAdjacentHTML("beforeend", `<div class="msg bot" id="typing">...</div>`);
+  try {
+    const r = await api(`/api/instructions/${rid}/ask`, { method: "POST", body: JSON.stringify({ question: q, operator: opName() }) });
+    $("typing").remove();
+    const src = r.source_steps.length ? `<div class="muted">Mənbə: ${r.source_steps.map(n => ordinal(n) + " addım").join(", ")}</div>` : "";
+    $("chat").insertAdjacentHTML("beforeend", `<div class="msg bot ${r.answerable ? "" : "miss"}">${esc(r.answer)}${src}</div>`);
+    Voice.speak(r.answer);
+  } catch (e) { $("typing").textContent = "Xəta: " + e.message; $("typing").removeAttribute("id"); }
+  window.scrollTo(0, document.body.scrollHeight);
+}
+$("askBtn").onclick = () => ask($("askInput").value.trim());
+$("askInput").onkeydown = e => { if (e.key === "Enter") ask($("askInput").value.trim()); };
+Voice.attachMic($("askMic"), t => ask(t));
+
+
+// ---------------- təcili kömək
+let sosQid = null, sosTimer = null;
+async function loadContacts() {
+  try {
+    const c = await api(`/api/instructions/${rid}/contacts`);
+    $("callMaster").href = "tel:" + c.master.phone.replace(/\s/g, "");
+    $("callMaster").innerHTML = `📞 Ustaya zəng et <small>${esc(c.master.name)} · ${esc(c.master.phone)}</small>`;
+    $("callSup").href = "tel:" + c.supervisor.phone.replace(/\s/g, "");
+    $("callSup").innerHTML = `📞 Supervayzerə zəng et <small>${esc(c.supervisor.name)} · ${esc(c.supervisor.phone)}</small>`;
+    $("demoPhones").textContent = (c.master.demo || c.supervisor.demo) ? "Demo nömrələr göstərilir. Real nömrələr .env faylında MASTER_PHONE və SUPERVISOR_PHONE ilə yazılır." : "";
+  } catch {}
+}
+$("sosBtn").onclick = () => { $("sosSheet").classList.remove("hidden"); loadContacts(); };
+$("sosClose").onclick = () => $("sosSheet").classList.add("hidden");
+$("sosSheet").onclick = e => { if (e.target === $("sosSheet")) $("sosSheet").classList.add("hidden"); };
+$("sosWrite").onclick = () => { $("sosForm").classList.toggle("hidden"); if (!$("sosForm").classList.contains("hidden")) $("sosText").focus(); };
+Voice.attachMic($("sosMic"), t => $("sosText").value = ($("sosText").value + " " + t).trim());
+$("sosSend").onclick = async () => {
+  const q = $("sosText").value.trim();
+  if (!q) { $("sosText").focus(); return; }
+  $("sosSend").disabled = true;
+  try {
+    const r = await api(`/api/instructions/${rid}/urgent`, { method: "POST", body: JSON.stringify({ question: q, operator: opName() }) });
+    sosQid = r.id; $("sosText").value = "";
+    $("sosForm").classList.add("hidden"); $("sosWrite").classList.add("hidden");
+    $("sosStatus").innerHTML = `<div class="sosWait"><div class="spinner"></div><div><b>Göndərildi.</b> Usta panelində qırmızı xəbərdarlıq çıxdı. Cavab burada avtomatik görünəcək.<div class="sub" style="margin-top:4px">«${esc(q)}»</div></div></div>`;
+    clearInterval(sosTimer); sosTimer = setInterval(pollSos, 3000);
+  } catch (e) { $("sosStatus").innerHTML = `<div class="banner err" style="margin:8px 0 0">${esc(e.message)}</div>`; }
+  $("sosSend").disabled = false;
+};
+async function pollSos() {
+  if (!sosQid) return;
+  try {
+    const r = await api(`/api/instructions/${rid}/urgent/${sosQid}`);
+    if (!r.answer) return;
+    clearInterval(sosTimer);
+    $("sosSheet").classList.remove("hidden");
+    $("sosStatus").innerHTML = `<div class="sosAnswer"><div class="sub">✅ ${esc(r.answered_by || "Usta")} cavab verdi:</div><div class="ans">${esc(r.answer)}</div>
+      <div class="row" style="margin-top:10px"><button class="listen" onclick="Voice.speak(${esc(JSON.stringify(r.answer))})">🔊</button><button class="ghost" style="flex:1" onclick="newSos()">Yeni təcili sual</button></div></div>`;
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    Voice.speak("Usta cavab verdi. " + r.answer);
+  } catch {}
+}
+function newSos() { sosQid = null; $("sosStatus").innerHTML = ""; $("sosWrite").classList.remove("hidden"); $("sosForm").classList.remove("hidden"); $("sosText").focus(); }
+
+$("opName").value = store.get("opName") || "";
+$("opName").onchange = () => {
+  store.set("opName", $("opName").value);
+  api(`/api/instructions/${rid}/view`, { method: "POST", body: JSON.stringify({ operator: opName() }) }).catch(() => {});
+};
+$("profileLink").onclick = e => { e.preventDefault(); location.href = "/team?r=operator&u=" + encodeURIComponent(opName()); };
+
+(async () => {
+  rec = await api(`/api/instructions/${rid}`);
+  if (rec.status !== "approved") {
+    const msg = rec.status === "review"
+      ? "🧑‍💼 Bu təlimat supervayzer tərəfindən yoxlanılır: eyni avadanlıq üçün başqa ustanın təlimatı ilə fərqlər var. Qərar verilənə qədər bu təlimatla işləməyin."
+      : (rec.status === "archived" || rec.status === "rejected")
+        ? `📦 Bu təlimat köhnəlib. Qüvvədə olan təlimat: <a href="/op/${rec.replaced_by}">${esc(rec.replaced_title || "yeni təlimat")} →</a>`
+        : "Bu təlimat hələ təsdiqlənməyib.";
+    document.querySelector("main").insertAdjacentHTML("afterbegin", `<div class="banner warnb" style="margin:0 0 12px">${msg}</div>`);
+  }
+  if (store.get("opName")) api(`/api/instructions/${rid}/view`, { method: "POST", body: JSON.stringify({ operator: opName() }) }).catch(() => {});
+  passed = store.get("passed-" + rid + "-" + rec.version) === "1";
+  render();
+})();
+</script>
+</body>
+</html>

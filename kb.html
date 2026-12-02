@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UstaBilik · Bilik bazası</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+<style>
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  .filters { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .filters input, .filters select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 15px; background: #fff; min-width: 0; }
+  @media (max-width: 860px) { .filters { grid-template-columns: 1fr 1fr; } .filters input { grid-column: 1 / -1; } }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 5px 12px; font-size: 14.5px; cursor: pointer; color: var(--ink); }
+  .chip b { font-variant-numeric: tabular-nums; margin-left: 4px; color: var(--muted); }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .chip.on b { color: #cfd8e0; }
+  .eq { margin-bottom: 14px; }
+  .eqhead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .eqhead h2 { margin: 0; font-size: 17px; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .ins { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .ins:first-of-type { border-top: 0; }
+  .ins .t { font-weight: 600; }
+  .ins .sub, .sub { font-size: 14px; color: var(--muted); }
+  .ins .links { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .ins .links a { font-size: 14.5px; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; color: var(--ink); white-space: nowrap; }
+  .ins.old { opacity: .6; }
+  .count { color: var(--muted); font-size: 14.5px; margin: 0 0 10px; }
+  mark { background: #fff1a8; padding: 0 1px; border-radius: 3px; }
+  @media (max-width: 600px) { .ins { grid-template-columns: 1fr; } .ins .links { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">Usta<span>Bilik</span></div>
+  <div class="tag">Bilik bazası</div>
+  <a class="toplink" href="/supervisor" style="margin-left:auto">🧑‍💼 Supervayzer</a>
+  <a class="toplink" href="/">← Usta paneli</a>
+</header>
+<div class="wrap">
+  <div class="filters">
+    <input id="q" placeholder="🔎 Axtar: avadanlıq, kod, addım, usta...">
+    <select id="fCat"><option value="">Bütün kateqoriyalar</option></select>
+    <select id="fShop"><option value="">Bütün sexlər</option></select>
+    <select id="fStatus"><option value="">Bütün statuslar</option><option value="approved">Təsdiqlənib</option><option value="review">Supervayzerdə</option><option value="draft">Qaralama</option><option value="archived">Arxiv / rədd</option></select>
+    <select id="fAuthor"><option value="">Bütün ustalar</option></select>
+  </div>
+  <div class="chips" id="chips"></div>
+  <p class="count" id="count"></p>
+  <div id="groups"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avq", "sen", "okt", "noy", "dek"];
+const fmtDate = t => { if (!t) return ""; const d = new Date(t * 1000); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const STATUS = { approved: ["Təsdiqlənib", "op"], review: ["Supervayzerdə", "warnp"], draft: ["Qaralama", "crit"],
+  processing: ["Hazırlanır", "crit"], archived: ["Arxivdə", ""], rejected: ["Rədd edilib", ""], error: ["Xəta", "crit"] };
+const ICON = { Kompressor: "🌀", Nasos: "💧", Pres: "🔨", Dəzgah: "⚙️", Qaynaq: "🔥", Konveyer: "📦", Generator: "⚡", Qazan: "♨️", Soyuducu: "❄️", Qaldırıcı: "🏗️", Mühərrik: "🔧", Digər: "🛠️" };
+const norm = s => String(s || "").toLocaleLowerCase("az");
+let items = [];
+
+function fill(sel, values) { sel.innerHTML += values.map(v => `<option>${esc(v)}</option>`).join(""); }
+
+function hl(text, q) {
+  const t = esc(text);
+  if (!q) return t;
+  const i = norm(text).indexOf(q);
+  return i < 0 ? t : esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+}
+
+function render() {
+  const q = norm($("q").value.trim()), cat = $("fCat").value, shop = $("fShop").value, st = $("fStatus").value, au = $("fAuthor").value;
+  const ok = it => (!cat || it.equipment.category === cat) && (!shop || it.equipment.workshop === shop) && (!au || it.author === au)
+    && (!st || (st === "archived" ? ["archived", "rejected"].includes(it.status) : it.status === st))
+    && (!q || norm([it.title, it.text, it.author, it.equipment.code, it.equipment.name, it.equipment.category, it.equipment.workshop].join(" ")).includes(q));
+  const shown = items.filter(ok);
+  // kateqoriya çipləri (digər filtrlərə görə saylar)
+  const base = items.filter(it => { const c = $("fCat").value; $("fCat").value = ""; const r = ok(it); $("fCat").value = c; return r; });
+  const counts = {};
+  base.forEach(it => counts[it.equipment.category] = (counts[it.equipment.category] || 0) + 1);
+  $("chips").innerHTML = `<button class="chip ${!cat ? "on" : ""}" data-c="">Hamısı<b>${base.length}</b></button>` +
+    Object.keys(counts).sort().map(c => `<button class="chip ${cat === c ? "on" : ""}" data-c="${esc(c)}">${ICON[c] || "🛠️"} ${esc(c)}<b>${counts[c]}</b></button>`).join("");
+  document.querySelectorAll(".chip").forEach(b => b.onclick = () => { $("fCat").value = b.dataset.c; render(); });
+
+  const groups = {};
+  shown.forEach(it => (groups[it.key] = groups[it.key] || []).push(it));
+  const keys = Object.keys(groups).sort((a, b) => groups[a][0].equipment.category.localeCompare(groups[b][0].equipment.category) || groups[a][0].equipment.name.localeCompare(groups[b][0].equipment.name));
+  $("count").textContent = `${shown.length} təlimat · ${keys.length} avadanlıq`;
+  $("groups").innerHTML = keys.map(k => {
+    const list = groups[k].sort((a, b) => (a.status === "approved" ? 0 : 1) - (b.status === "approved" ? 0 : 1) || (b.created || 0) - (a.created || 0));
+    const eq = list[0].equipment;
+    const conflict = list.some(x => x.conflict === "pending");
+    return `<div class="card eq"><div class="eqhead"><span style="font-size:22px">${ICON[eq.category] || "🛠️"}</span>
+        <h2>${hl(eq.name, q)}</h2>${eq.code ? `<span class="code">${hl(eq.code, q)}</span>` : ""}<span class="pill">${esc(eq.category)}</span>
+        <span class="sub">${hl(eq.workshop, q)}</span><span style="flex:1"></span>
+        ${conflict ? `<a class="pill crit" href="/supervisor" style="text-decoration:none">⚠ Ziddiyyət: supervayzerdə</a>` : ""}</div>
+      ${list.map(it => {
+        const s = STATUS[it.status] || [it.status, ""];
+        const old = ["archived", "rejected"].includes(it.status);
+        return `<div class="ins ${old ? "old" : ""}"><div><div class="t">${hl(it.title, q)} <span class="pill op">v${it.version}</span> <span class="pill ${s[1]}">${s[0]}</span></div>
+          <div class="sub">${hl(it.author, q)} · ${it.steps} addım, ${it.critical} kritik${it.completeness ? ` · tamlıq ${it.completeness}%` : ""}${it.trained ? ` · ${it.trained} operator öyrənib` : ""}${it.questions ? ` · ${it.questions} sual` : ""} · ${fmtDate(it.approved_at || it.created)}</div>
+          ${it.purpose ? `<div class="sub">${hl(it.purpose, q)}</div>` : ""}</div>
+          <div class="links"><a href="/#${it.id}">Usta panelində</a>${it.status === "approved" ? `<a href="/op/${it.id}" target="_blank">📱 Operator</a><a href="/api/instructions/${it.id}/qr.png" target="_blank">QR</a>` : ""}${it.conflict === "pending" ? `<a href="/supervisor#${it.id}">Hesabat</a>` : ""}</div></div>`;
+      }).join("")}</div>`;
+  }).join("") || '<div class="card"><p class="muted">Bu filtrə uyğun təlimat tapılmadı.</p></div>';
+}
+
+(async () => {
+  const data = await (await fetch("/api/kb")).json();
+  items = data.items;
+  fill($("fCat"), [...new Set(items.map(i => i.equipment.category))].sort());
+  fill($("fShop"), [...new Set(items.map(i => i.equipment.workshop))].sort());
+  fill($("fAuthor"), [...new Set(items.map(i => i.author))].sort());
+  ["q", "fCat", "fShop", "fStatus", "fAuthor"].forEach(id => $(id).oninput = render);
+  render();
+})();
+</script>
+</body>
+</html>

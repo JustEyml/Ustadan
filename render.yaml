@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: ustabilik
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MASTER_PHONE
+        sync: false
+      - key: SUPERVISOR_PHONE
+        sync: false
